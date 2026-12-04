@@ -72,6 +72,21 @@ Logs are in `%APPDATA%\ETS2RadioRPC\log.txt`.
   Discord itself downloads the cover image. Set `cover_lookup` to `false` to disable this.
 * Nothing else is collected or sent anywhere.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 ## Build from source
 
 Requires Python 3.10+.
@@ -89,44 +104,3 @@ pyinstaller --onefile --noconsole --name ets2-radio-rpc --add-data "assets/icon.
 ```
 
 The exe appears in `dist/`.
-
-### Custom tray icon
-
-The tray icon is `assets/icon.png`. Replace it with your own image (square, transparent
-background, simple shape; it is shown very small) and rebuild. If the file is missing,
-the app falls back to a built-in drawn icon; in that case remove `--add-data` from the
-build command.
-
-## Releases
-
-Releases are built by GitHub Actions. Pushing a version tag builds the exe on a Windows
-runner and attaches it, together with its checksum, to a new release:
-
-```powershell
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-Keep `__version__` in `ets2_radio_rpc.py` in sync with the tag.
-
-## Troubleshooting
-
-* **Nothing shows up**: the Discord desktop app must be running and activity sharing must be
-  enabled in Discord's privacy settings. Check `log.txt`.
-* **No cover**: Deezer has no match for that track; the status still works.
-* **Old name still shown**: fully quit Discord (from its tray icon) and start it again.
-* **`unexpected keyword argument 'name'` in the log**: update the library with
-  `pip install -U pypresence`, or set `display_name` to `""`.
-* **Tray icon is missing**: look under the `^` arrow in the taskbar.
-
-## How it works
-
-The game keeps the mp3 file it is playing open. Every `poll_seconds` the app lists the open
-files of the game process (`psutil`), picks the music file, reads title, artist and length
-from its tags (`mutagen`, with a fallback to `Artist - Title` in the file name), optionally
-looks up a cover, and sends the result to Discord through the local IPC pipe (`pypresence`).
-
-## License
-
-Add a `LICENSE` file to the repository. Note that `mutagen` is GPL-licensed, so if you
-distribute the built exe, a GPL-compatible license is the simplest option.
