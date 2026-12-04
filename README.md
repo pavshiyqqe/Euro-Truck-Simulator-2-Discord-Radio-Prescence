@@ -9,6 +9,8 @@ and a countdown to the end of the track. Runs as a small app in the Windows syst
 > file that is, reads its tags and sends them to the local Discord client.
 > It does not touch the game's memory or files.
 
+<img width="215" height="464" alt="image" src="https://github.com/user-attachments/assets/cf94bd47-71cc-4b87-b8b7-dfb06a2edbfa" />
+
 ## Requirements
 
 * Windows 10 / 11
