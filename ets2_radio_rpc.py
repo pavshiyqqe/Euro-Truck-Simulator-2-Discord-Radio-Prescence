@@ -6,7 +6,7 @@
 #    By: yyaniv <yyaniv@student.42.fr>              +#+  +:+       +#+         #
 #                                                 +#+#+#+#+#+   +#+            #
 #    Created: 2026/12/01 23:58:10 by yyaniv            #+#    #+#              #
-#    Updated: 2026/12/04 12:47:29 by yyaniv           ###   ########.fr        #
+#    Updated: 2026/12/04 13:30:00 by yyaniv           ###   ########.fr        #
 #                                                                              #
 # **************************************************************************** #
 
@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from ctypes import wintypes
 from logging.handlers import RotatingFileHandler
 
 import psutil
@@ -112,13 +113,26 @@ def current_track(proc, last, exts):
     return paths[0]
 
 
+def fix_encoding(text):
+    if not text:
+        return text
+    if all(ord(c) < 256 for c in text):
+        raw = text.encode("latin1")
+        for enc in ("utf-8", "cp1251"):
+            try:
+                return raw.decode(enc)
+            except UnicodeDecodeError:
+                pass
+    return text
+
+
 def track_info(path):
     title = artist = length = None
     try:
         f = MutagenFile(path, easy=True)
         if f is not None:
-            title = (f.get("title") or [None])[0]
-            artist = (f.get("artist") or [None])[0]
+            title = fix_encoding((f.get("title") or [None])[0])
+            artist = fix_encoding((f.get("artist") or [None])[0])
             length = f.info.length
     except Exception:
         pass
@@ -163,46 +177,6 @@ def find_cover(artist, title, cache):
         cache.clear()
     cache[key] = cover
     return cover
-
-# track_info fix
-
-def fix_encoding(text):
-    if not text:
-        return text
-    if all(ord(c) < 256 for c in text):
-        raw = text.encode("latin1")
-        for enc in ("utf-8", "cp1251"):
-            try:
-                return raw.decode(enc)
-            except UnicodeDecodeError:
-                pass
-    return text
-
-
-def track_info(path):
-    title = artist = length = None
-    try:
-        f = MutagenFile(path, easy=True)
-        if f is not None:
-            title = fix_encoding((f.get("title") or [None])[0])
-            artist = fix_encoding((f.get("artist") or [None])[0])
-            length = f.info.length
-    except Exception:
-        pass
-    if not title:
-        name = os.path.splitext(os.path.basename(path))[0]
-        parts = re.split(r"\s[\u2013\u2014-]\s", name, maxsplit=1)
-        if len(parts) == 2:
-            artist = artist or parts[0]
-            title = parts[1]
-        else:
-            title = name
-    return title, artist, length
-
-
-
-
-
 
 
 # ------------------------------------------------------------------ worker --
@@ -355,10 +329,6 @@ def autostart_enabled():
         return False
 
 
-def resource_path(name):
-    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, name)
-
 def set_autostart(enabled):
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
@@ -369,6 +339,224 @@ def set_autostart(enabled):
                 winreg.DeleteValue(key, APP_ID_NAME)
             except FileNotFoundError:
                 pass
+
+
+def resource_path(name):
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, name)
+
+
+# -------------------------------------------------------- native WinAPI tray --
+
+user32 = ctypes.windll.user32
+shell32 = ctypes.windll.shell32
+kernel32 = ctypes.windll.kernel32
+
+# 64-bit safe argtypes / restypes
+LRESULT = ctypes.c_ssize_t
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.DefWindowProcW.restype = LRESULT
+user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.LoadImageW.restype = wintypes.HANDLE
+user32.LoadIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR]
+user32.LoadIconW.restype = wintypes.HICON
+user32.CreatePopupMenu.restype = wintypes.HMENU
+user32.AppendMenuW.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.UINT, wintypes.LPCWSTR]
+user32.TrackPopupMenu.argtypes = [wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, ctypes.c_void_p]
+user32.DestroyMenu.argtypes = [wintypes.HMENU]
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+user32.RegisterClassW.argtypes = [ctypes.c_void_p]
+user32.CreateWindowExW.argtypes = [
+    wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+    wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID
+]
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.DestroyWindow.argtypes = [wintypes.HWND]
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+shell32.ExtractIconW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT]
+shell32.ExtractIconW.restype = wintypes.HICON
+
+WM_USER = 0x0400
+WM_TRAYICON = WM_USER + 20
+WM_COMMAND = 0x0111
+WM_DESTROY = 0x0002
+WM_RBUTTONUP = 0x0205
+WM_LBUTTONDBLCLK = 0x0203
+
+NIM_ADD = 0x00000000
+NIM_MODIFY = 0x00000001
+NIM_DELETE = 0x00000002
+NIF_MESSAGE = 0x00000001
+NIF_ICON = 0x00000002
+NIF_TIP = 0x00000004
+
+MF_STRING = 0x00000000
+MF_CHECKED = 0x00000008
+MF_GRAYED = 0x00000001
+MF_SEPARATOR = 0x00000800
+TPM_RIGHTBUTTON = 0x0002
+
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x00000010
+LR_DEFAULTSIZE = 0x00000040
+IDI_APPLICATION = ctypes.cast(32512, wintypes.LPCWSTR)
+
+ID_PAUSE = 1001
+ID_AUTOSTART = 1002
+ID_FOLDER = 1003
+ID_QUIT = 1004
+
+
+class NOTIFYICONDATAW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("hWnd", wintypes.HWND),
+        ("uID", wintypes.UINT),
+        ("uFlags", wintypes.UINT),
+        ("uCallbackMessage", wintypes.UINT),
+        ("hIcon", wintypes.HICON),
+        ("szTip", wintypes.WCHAR * 128),
+        ("dwState", wintypes.DWORD),
+        ("dwStateMask", wintypes.DWORD),
+        ("szInfo", wintypes.WCHAR * 256),
+        ("uTimeout", wintypes.UINT),
+        ("szInfoTitle", wintypes.WCHAR * 64),
+        ("dwInfoFlags", wintypes.DWORD),
+    ]
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [
+        ("style", wintypes.UINT),
+        ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int),
+        ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE),
+        ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HICON),
+        ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR),
+        ("lpszClassName", wintypes.LPCWSTR),
+    ]
+
+
+class NativeTray:
+    def __init__(self, app_name, tooltip, worker):
+        self.app_name = app_name
+        self.worker = worker
+        self.hinst = kernel32.GetModuleHandleW(None)
+        self.hicon = self._load_icon()
+        self._wndproc_ref = WNDPROC(self._wndproc)
+
+        wc = WNDCLASSW()
+        wc.lpfnWndProc = self._wndproc_ref
+        wc.hInstance = self.hinst
+        wc.lpszClassName = app_name + "TrayClass"
+        user32.RegisterClassW(ctypes.byref(wc))
+
+        self.hwnd = user32.CreateWindowExW(
+            0, wc.lpszClassName, app_name, 0,
+            0, 0, 0, 0, None, None, self.hinst, None
+        )
+
+        self.nid = NOTIFYICONDATAW()
+        self.nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        self.nid.hWnd = self.hwnd
+        self.nid.uID = 1
+        self.nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+        self.nid.uCallbackMessage = WM_TRAYICON
+        self.nid.hIcon = self.hicon
+        self.nid.szTip = tooltip[:127]
+        shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(self.nid))
+
+    def _load_icon(self):
+        # 1. If compiled with --icon, extract icon directly from the .exe
+        if getattr(sys, "frozen", False):
+            hicon = shell32.ExtractIconW(self.hinst, sys.executable, 0)
+            if hicon and hicon != 1:
+                return hicon
+        # 2. Fallback to assets/icon.ico if present
+        ico_path = resource_path(os.path.join("assets", "icon.ico"))
+        if os.path.exists(ico_path):
+            hicon = user32.LoadImageW(None, ico_path, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+            if hicon:
+                return hicon
+        # 3. Default Windows app icon
+        return user32.LoadIconW(None, IDI_APPLICATION)
+
+    def update_tooltip(self, text):
+        self.nid.uFlags = NIF_TIP
+        self.nid.szTip = text[:127]
+        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(self.nid))
+
+    def _show_menu(self):
+        menu = user32.CreatePopupMenu()
+        user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, "ETS2 Radio RPC v" + __version__)
+        user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, self.worker.now_playing[:64])
+        user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
+
+        pause_flags = MF_STRING | (MF_CHECKED if self.worker.paused.is_set() else 0)
+        user32.AppendMenuW(menu, pause_flags, ID_PAUSE, "Pause")
+
+        auto_flags = MF_STRING | (MF_CHECKED if autostart_enabled() else 0)
+        user32.AppendMenuW(menu, auto_flags, ID_AUTOSTART, "Start with Windows")
+
+        user32.AppendMenuW(menu, MF_STRING, ID_FOLDER, "Open settings folder")
+        user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
+        user32.AppendMenuW(menu, MF_STRING, ID_QUIT, "Quit")
+
+        pt = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        user32.SetForegroundWindow(self.hwnd)
+        user32.TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, self.hwnd, None)
+        user32.DestroyMenu(menu)
+
+    def _wndproc(self, hwnd, msg, wparam, lparam):
+        if msg == WM_TRAYICON:
+            event = lparam & 0xFFFF
+            if event == WM_RBUTTONUP:
+                self._show_menu()
+            elif event == WM_LBUTTONDBLCLK:
+                os.startfile(CONFIG_DIR)
+            return 0
+        elif msg == WM_COMMAND:
+            cmd = wparam & 0xFFFF
+            if cmd == ID_PAUSE:
+                if self.worker.paused.is_set():
+                    self.worker.paused.clear()
+                else:
+                    self.worker.paused.set()
+            elif cmd == ID_AUTOSTART:
+                try:
+                    set_autostart(not autostart_enabled())
+                except OSError as e:
+                    log.warning("Could not change autostart: %s", e)
+            elif cmd == ID_FOLDER:
+                os.startfile(CONFIG_DIR)
+            elif cmd == ID_QUIT:
+                self.stop()
+            return 0
+        elif msg == WM_DESTROY:
+            shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(self.nid))
+            user32.PostQuitMessage(0)
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    def stop(self):
+        self.worker.stop_event.set()
+        self.worker.join(timeout=3)
+        user32.DestroyWindow(self.hwnd)
+
+    def run(self):
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
 
 
 # -------------------------------------------------------------------- main --
@@ -384,67 +572,17 @@ def main():
     cfg = load_config()
     log.info("Starting v%s", __version__)
 
-    import pystray
-    from PIL import Image, ImageDraw
-
-    def make_icon_image():
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.ellipse((2, 2, 62, 62), fill=(88, 101, 242, 255))
-        d.ellipse((17, 38, 33, 52), fill="white")      # note head
-        d.rectangle((30, 14, 34, 45), fill="white")    # stem
-        d.polygon([(34, 14), (48, 20), (48, 28), (34, 22)], fill="white")  # flag
-        return img
-
-    icon = None
+    tray = None
 
     def on_change(text):
-        if icon is not None:
-            icon.title = ("ETS2 Radio RPC - " + text)[:120]
-            icon.update_menu()
+        if tray is not None:
+            tray.update_tooltip("ETS2 Radio RPC - " + text)
 
     worker = Worker(cfg, on_change)
-
-    def toggle_pause(_icon, _item):
-        if worker.paused.is_set():
-            worker.paused.clear()
-        else:
-            worker.paused.set()
-        _icon.update_menu()
-
-    def toggle_autostart(_icon, _item):
-        try:
-            set_autostart(not autostart_enabled())
-        except OSError as e:
-            log.warning("Could not change autostart: %s", e)
-
-    def open_folder(_icon, _item):
-        os.startfile(CONFIG_DIR)
-
-    def quit_app(_icon, _item):
-        worker.stop_event.set()
-        worker.join(timeout=3)
-        _icon.stop()
-
-    menu = pystray.Menu(
-        pystray.MenuItem("ETS2 Radio RPC v" + __version__, None, enabled=False),
-        pystray.MenuItem(lambda item: worker.now_playing, None, enabled=False),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Pause", toggle_pause, checked=lambda item: worker.paused.is_set()),
-        pystray.MenuItem("Start with Windows", toggle_autostart, checked=lambda item: autostart_enabled()),
-        pystray.MenuItem("Open settings folder", open_folder),
-        pystray.MenuItem("Quit", quit_app),
-    )
-    try:
-        tray_image = Image.open(resource_path(os.path.join("assets", "icon.png")))
-    except Exception:
-        tray_image = make_icon_image()
-    icon = pystray.Icon(APP_ID_NAME, tray_image, "ETS2 Radio RPC", menu)
+    tray = NativeTray(APP_ID_NAME, "ETS2 Radio RPC", worker)
 
     worker.start()
-    icon.run()
-
-    
+    tray.run()
     return 0
 
 

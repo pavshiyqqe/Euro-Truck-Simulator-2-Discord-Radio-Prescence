@@ -21,7 +21,25 @@ jobs:
         run: pip install -r requirements.txt pyinstaller
 
       - name: Build exe
-        run: pyinstaller --onefile --noconsole --name ets2-radio-rpc --add-data "assets/icon.png;assets" ets2_radio_rpc.py
+        run: >
+          pyinstaller --noconfirm --clean --noconsole --onefile
+          --name ets2-radio-rpc
+          --icon="assets/icon.ico"
+          --exclude-module tkinter
+          --exclude-module unittest
+          --exclude-module pydoc
+          --exclude-module pdb
+          --exclude-module doctest
+          --exclude-module xmlrpc
+          --exclude-module ftplib
+          --exclude-module email
+          --exclude-module html
+          --exclude-module xml
+          --exclude-module multiprocessing
+          --exclude-module sqlite3
+          --exclude-module lzma
+          --exclude-module bz2
+          ets2_radio_rpc.py
 
       - name: Checksum
         shell: pwsh
