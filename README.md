@@ -22,6 +22,7 @@ and a countdown to the end of the track. Runs as a small app in the Windows syst
 1. Download `ets2-radio-rpc.exe` from the [latest release](../../releases/latest).
 2. Run it. A note icon appears in the system tray (it may be hidden under the `^` arrow;
    drag it onto the taskbar to keep it visible).
+   <img width="45" height="42" alt="image" src="https://github.com/user-attachments/assets/a9a09e31-5e28-459c-a1e9-1d196af17412" />
 3. Start the game and play your local music. The track shows up in your Discord status.
 
 Windows SmartScreen or your antivirus may warn about an unsigned `.exe`. Each release also
