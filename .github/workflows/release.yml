@@ -20,6 +20,28 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt pyinstaller
 
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pyinstaller
+
       - name: Build exe
         run: >
              pyinstaller --noconfirm --clean --noconsole --onefile
@@ -37,6 +59,18 @@ jobs:
              --exclude-module lzma
              --exclude-module bz2
              ets2_radio_rpc.py
+
+      - name: Checksum
+        shell: pwsh
+        run: (Get-FileHash dist\ets2-radio-rpc.exe -Algorithm SHA256).Hash | Out-File -Encoding ascii dist\ets2-radio-rpc.exe.sha256
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ets2-radio-rpc.exe
+            dist/ets2-radio-rpc.exe.sha256
+          generate_release_notes: true
 
       - name: Checksum
         shell: pwsh
