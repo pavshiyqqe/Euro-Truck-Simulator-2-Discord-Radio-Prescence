@@ -164,6 +164,46 @@ def find_cover(artist, title, cache):
     cache[key] = cover
     return cover
 
+# track_info fix
+
+def fix_encoding(text):
+    if not text:
+        return text
+    if all(ord(c) < 256 for c in text):
+        raw = text.encode("latin1")
+        for enc in ("utf-8", "cp1251"):
+            try:
+                return raw.decode(enc)
+            except UnicodeDecodeError:
+                pass
+    return text
+
+
+def track_info(path):
+    title = artist = length = None
+    try:
+        f = MutagenFile(path, easy=True)
+        if f is not None:
+            title = fix_encoding((f.get("title") or [None])[0])
+            artist = fix_encoding((f.get("artist") or [None])[0])
+            length = f.info.length
+    except Exception:
+        pass
+    if not title:
+        name = os.path.splitext(os.path.basename(path))[0]
+        parts = re.split(r"\s[\u2013\u2014-]\s", name, maxsplit=1)
+        if len(parts) == 2:
+            artist = artist or parts[0]
+            title = parts[1]
+        else:
+            title = name
+    return title, artist, length
+
+
+
+
+
+
 
 # ------------------------------------------------------------------ worker --
 
